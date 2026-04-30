@@ -1,0 +1,90 @@
+ 1. Latency When Reading Archived Records from Blob
+Problem:
+Azure Blob Storage (especially Cool tier) has higher read latency compared to Cosmos DB. If archived records are accessed frequently, users may experience delays.
+
+Solution:
+Add caching layer (e.g., Azure Cache for Redis) for recently-accessed blobs.
+
+Store lightweight metadata/index in Cosmos DB to point to blob URLs for quick lookup.
+
+Enable blob indexing with metadata tags to improve lookup time
+
+2. Blob Storage Doesn’t Support Queries
+Problem:
+You can't run SQL-like queries (e.g., get all bills for a user) directly on blobs.
+
+Solution:
+Keep a minimal indexed metadata document in Cosmos DB (e.g., record_id, user_id, created_at, blob_url) to support query patterns.
+
+3.Blob Storage May Lead to Higher Restore Complexity
+Problem:
+In case of rollback, data has to be manually read and restored from blob to Cosmos. If the volume is high, this might be slow.
+
+Solution:
+Use scripts/restore_from_blob.py to automate restore logic.
+
+Schedule periodic restore dry runs in test environments.
+
+Track all archived record IDs in a Blob Archive Index Table (e.g., in Table Storage or Cosmos).
+
+4. Timer Function Could Miss Records
+Problem:
+If the timer function fails or is skipped (due to scale limits or configuration errors), some records may not be archived on time.
+
+Solution:
+Implement logging + retry mechanism in archival function.
+
+Use Durable Functions for reliable, checkpointed batch processing.
+
+Store a lastProcessedTimestamp in a file or database to track continuity.
+
+ 5. API Latency in Cold Path May Affect SLAs
+Problem:
+API users hitting an archived record may experience 2–5 seconds of delay.
+
+Solution:
+Add async prefetch logic: if a cold record is hit, restore it into Cosmos for faster access next time.
+
+Cache blob result in Redis for short period (e.g., 1–3 hours).
+
+6. No Blob Versioning or Redundancy (by Default)
+Problem:
+If a blob is corrupted or overwritten by mistake, data loss could occur.
+
+Solution:
+Enable blob versioning in the container.
+
+Turn on soft delete and immutability policy if required.
+
+Set replication to RA-GRS for geo-redundancy.
+
+7. Security Gaps Between Cosmos & Blob
+Problem:
+Different services have different access control. Misconfigurations can lead to data exposure or unauthorized access.
+
+Solution:
+Use Azure Key Vault to securely store connection strings.
+
+Assign Managed Identity to the Function App and grant RBAC access to Cosmos and Blob.
+
+Disable public access to Blob Container.
+
+8. Increased Complexity in Maintenance
+Problem:
+Multiple storage tiers, fallback logic, and restore tools increase the overall complexity.
+
+Solution:
+Document the logic well in README.md.
+
+Add unit tests for each DAL operation.
+
+Create monitoring alerts for archival errors, slow blob reads, and Cosmos failures.
+
+
+
+
+
+
+
+
+
